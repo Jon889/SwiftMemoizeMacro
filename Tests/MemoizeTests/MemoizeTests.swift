@@ -1,48 +1,131 @@
-import SwiftSyntax
-import SwiftSyntaxBuilder
-import SwiftSyntaxMacros
-import SwiftSyntaxMacrosTestSupport
-import XCTest
-
-// Macro implementations build for the host, so the corresponding module is not available when cross-compiling. Cross-compiled tests may still make use of the macro itself in end-to-end tests.
-#if canImport(MemoizeMacros)
+import MacroTesting
+import Testing
 import MemoizeMacros
 
-let testMacros: [String: Macro.Type] = [
-    "stringify": StringifyMacro.self,
-]
-#endif
-
-final class MemoizeTests: XCTestCase {
-    func testMacro() throws {
-        #if canImport(MemoizeMacros)
-        assertMacroExpansion(
-            """
-            #stringify(a + b)
-            """,
-            expandedSource: """
-            (a + b, "a + b")
-            """,
-            macros: testMacros
-        )
-        #else
-        throw XCTSkip("macros are only supported when running tests for the host platform")
-        #endif
+@Suite(.macros([MemoizeMacro.self], record: .missing))
+struct MemoizeTests {
+	@Test
+	func testDiskMacroExpansion() async throws {
+		assertMacro {
+			"""
+			@Memoize(.disk("stations"))
+			func getStations() async -> [String] { [] }
+			"""
+		} expansion: {
+			"""
+			func getStations() async -> [String] {
+			    enum __macro_local_7StoragefMu_ {
+			    	static let memoizer = {
+			    		let fileName: MemoizeLocation = .disk("stations")
+			    		return DiskMemoizer<[String]>(fileName: fileName.diskLocation)
+			    	}()
+			    }
+			    return await __macro_local_7StoragefMu_.memoizer.getOrCreate {
+			    	[]
+			    }
+			}
+			"""
+		}
     }
 
-    func testMacroWithStringLiteral() throws {
-        #if canImport(MemoizeMacros)
-        assertMacroExpansion(
-            #"""
-            #stringify("Hello, \(name)")
-            """#,
-            expandedSource: #"""
-            ("Hello, \(name)", #""Hello, \(name)""#)
-            """#,
-            macros: testMacros
-        )
-        #else
-        throw XCTSkip("macros are only supported when running tests for the host platform")
-        #endif
-    }
+	@Test
+	func testDiskNonCodableMacroExpansion() async throws {
+		struct Bar {}
+		assertMacro {
+		   """
+		   @Memoize(.disk("stations"))
+		   func getStations() async -> Bar { Bar() }
+		   """
+		} expansion: {
+			"""
+			func getStations() async -> Bar {
+			    enum __macro_local_7StoragefMu_ {
+			    	static let memoizer = {
+			    		let fileName: MemoizeLocation = .disk("stations")
+			    		return DiskMemoizer<Bar>(fileName: fileName.diskLocation)
+			    	}()
+			    }
+			    return await __macro_local_7StoragefMu_.memoizer.getOrCreate {
+			    	Bar()
+			    }
+			}
+			"""
+		}
+	}
+
+	@Test
+	func testMemoryMacroExpansion() async throws {
+		assertMacro {
+			"""
+			@Memoize
+			func getStations() async -> [String] { [] }
+			"""
+		} expansion: {
+			"""
+			func getStations() async -> [String] {
+			    enum __macro_local_7StoragefMu_ {
+			    	static let memoizer = InMemoryMemoizer<[String]>()
+			    }
+			    return await __macro_local_7StoragefMu_.memoizer.getOrCreate {
+			    	[]
+			    }
+			}
+			"""
+		}
+	}
+
+	@Test
+	func testMacroAsyncOnly() async throws {
+		assertMacro {
+		   """
+		   @Memoize
+		   func getStations() -> [String] { [] }
+		   """
+		} diagnostics: {
+			"""
+			@Memoize
+			┬───────
+			╰─ 🛑 Only async functions with no arguments are supported
+			func getStations() -> [String] { [] }
+			"""
+		}
+	}
+
+	@Test
+	func testMacroNoArguments() async throws {
+		assertMacro {
+		   """
+		   @Memoize
+		   func getStations(foo: String) async -> [String] { [] }
+		   """
+		} diagnostics: {
+			"""
+			@Memoize
+			┬───────
+			╰─ 🛑 Only async functions with no arguments are supported
+			func getStations(foo: String) async -> [String] { [] }
+			"""
+		}
+	}
+
+	@Test
+	func testMacroNoThrows() async throws {
+		assertMacro {
+		   """
+		   @Memoize
+		   func getStations() async throws -> [String] { [] }
+		   """
+		} expansion: {
+			"""
+			func getStations() async throws -> [String] {
+			    enum __macro_local_7StoragefMu_ {
+			    	static let memoizer = InMemoryMemoizer<[String]>()
+			    }
+			    return try await __macro_local_7StoragefMu_.memoizer.getOrCreate {
+			    	[]
+			    }
+			}
+			"""
+		}
+	}
 }

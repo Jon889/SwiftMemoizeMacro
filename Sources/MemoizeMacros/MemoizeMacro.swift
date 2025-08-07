@@ -18,35 +18,26 @@ public struct MemoizeMacro: BodyMacro {
 			throw CustomError("Only async functions with no arguments are supported")
 		}
 
-		let functionName = funcDecl.name.text
-		let cacheName = "__memoizer_\(functionName)"
 		let returnTypeClean = returnType.trimmingCharacters(in: .whitespacesAndNewlines)
 
-		var memoizerDecl = "InMemoryMemoizer<\(returnTypeClean)>()"
+		let locationArgument = node.arguments?.as(LabeledExprListSyntax.self)?.first?.expression.as(FunctionCallExprSyntax.self)
 
-		if let args = node.arguments?.as(LabeledExprListSyntax.self),
-		   let first = args.first,
-		   let expr = first.expression.as(FunctionCallExprSyntax.self),
-		   expr.calledExpression.description.trimmed == ".disk",
-		   let stringLiteral = expr.arguments.first?.expression.as(StringLiteralExprSyntax.self),
-		   let fileName = stringLiteral.segments.first?.description
-				.replacingOccurrences(of: "\"", with: "")
-				.trimmed {
-
-			memoizerDecl = "DiskMemoizer<\(returnTypeClean)>(fileName: \"\(fileName)\")"
-
-			context.diagnose(Diagnostic(
-				node: Syntax(funcDecl.name),
-				message: MemoizeRequiresCodable(type: returnTypeClean)
-			))
+		let memoizerDecl = if let locationArgument {
+			"DiskMemoizer<\(returnTypeClean)>(location: \(locationArgument))"
+		} else {
+			"InMemoryMemoizer<\(returnTypeClean)>()"
 		}
 
+		let memoizeStorageName = context.makeUniqueName("Storage")
+		let cacheName = "memoizer"
+		let isThrowsFunctions = funcDecl.signature.effectSpecifiers?.throwsClause?.throwsSpecifier != nil
+		let tryOrEmpty = isThrowsFunctions ? "try " : ""
 		let fullBody = """
-		enum __MemoizeStorage {
+		enum \(memoizeStorageName) {
 			static let \(cacheName) = \(memoizerDecl)
 		}
 
-		return await __MemoizeStorage.\(cacheName).getOrCreate {
+		return \(tryOrEmpty)await \(memoizeStorageName).\(cacheName).getOrCreate {
 			\(originalBody.statements)
 		}
 		"""

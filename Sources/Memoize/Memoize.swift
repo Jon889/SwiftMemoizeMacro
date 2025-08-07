@@ -2,7 +2,7 @@
 // https://docs.swift.org/swift-book
 
 @attached(body)
-public macro Memoize(_ location: MemoizeLocation = .memory) = #externalMacro(
+public macro Memoize(_ location: MemoizeLocation? = nil) = #externalMacro(
     module: "MemoizeMacros",
     type: "MemoizeMacro"
 )

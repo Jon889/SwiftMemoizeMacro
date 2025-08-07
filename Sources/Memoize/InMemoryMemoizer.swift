@@ -6,7 +6,7 @@ public actor InMemoryMemoizer<T: Sendable> {
 
     public init() {}
 
-    public func getOrCreate(create: @escaping () async -> T) async -> T {
+    public func getOrCreate(create: @escaping () async throws -> T) async rethrows -> T {
         if let cached { return cached }
 
         if !inflight.isEmpty {
@@ -14,7 +14,7 @@ public actor InMemoryMemoizer<T: Sendable> {
         }
 
         inflight = []
-        let result = await create()
+        let result = try await create()
         cached = result
 
         for c in inflight {

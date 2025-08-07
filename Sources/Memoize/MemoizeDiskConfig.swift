@@ -10,6 +10,11 @@ public enum MemoizeDiskConfig {
 
 /// Options for Memoize macro usage.
 public enum MemoizeLocation {
-	case disk(String? = nil)
-	case memory
+	case disk(String)
+
+	internal var diskLocation: String {
+		switch self {
+		case .disk(let string): string
+		}
+	}
 }
