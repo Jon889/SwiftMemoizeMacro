@@ -4,6 +4,7 @@ public actor DiskMemoizer<T: Codable & Sendable> {
     private var cached: T?
     private var inflight: [CheckedContinuation<T, Never>] = []
     private let url: URL
+	private var isCreating = false
 
     public init(location: MemoizeLocation) {
 		self.url = MemoizeDiskConfig.baseURL.appendingPathComponent(location.diskLocation)
@@ -17,15 +18,23 @@ public actor DiskMemoizer<T: Codable & Sendable> {
     public func getOrCreate(create: @escaping () async throws -> T) async rethrows -> T {
         if let cached { return cached }
 
-        if !inflight.isEmpty {
-            return await withCheckedContinuation { inflight.append($0) }
+        if isCreating {
+            return await withCheckedContinuation {
+				if let cached { // the creation might have finished in the await above
+					$0.resume(returning: cached)
+				} else {
+					inflight.append($0)
+				}
+			}
         }
 
-        inflight = []
+        isCreating = true
         let result = try await create()
         cached = result
+		isCreating = false
 
         if let data = try? JSONEncoder().encode(result) {
+			try? FileManager.default.createDirectory(at: MemoizeDiskConfig.baseURL, withIntermediateDirectories: true)
             try? data.write(to: url)
         }
 
