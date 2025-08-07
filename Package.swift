@@ -42,12 +42,19 @@ let package = Package(
 
         // A test target used to develop the macro implementation.
         .testTarget(
-            name: "MemoizeTests",
+            name: "MemoizeMacrosTests",
             dependencies: [
                 "MemoizeMacros",
                 .product(name: "SwiftSyntaxMacrosTestSupport", package: "swift-syntax"),
 				.product(name: "MacroTesting", package: "swift-macro-testing")
             ]
         ),
+
+		.testTarget(
+			name: "MemoizeTests",
+			dependencies: [
+				"Memoize",
+			]
+		)
     ]
 )

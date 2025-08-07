@@ -1,13 +1,18 @@
 import Foundation
 
-public actor DiskMemoizer<T: Codable & Sendable> {
+public actor Memoizer<T: Sendable> {
     private var cached: T?
     private var inflight: [CheckedContinuation<T, Never>] = []
-    private let url: URL
+    private let url: URL?
 	private var isCreating = false
 
-    public init(location: MemoizeLocation) {
-		self.url = MemoizeDiskConfig.baseURL.appendingPathComponent(location.diskLocation)
+	public init() {
+		self.url = nil
+	}
+
+	public init(location: MemoizeLocation) where T: Codable {
+		let url = MemoizeDiskConfig.baseURL.appendingPathComponent(location.diskLocation)
+		self.url = url
 
         if let data = try? Data(contentsOf: url),
            let decoded = try? JSONDecoder().decode(T.self, from: data) {
@@ -33,7 +38,9 @@ public actor DiskMemoizer<T: Codable & Sendable> {
         cached = result
 		isCreating = false
 
-        if let data = try? JSONEncoder().encode(result) {
+        if let url,
+			let result = result as? Codable,
+			let data = try? JSONEncoder().encode(result) {
 			try? FileManager.default.createDirectory(at: MemoizeDiskConfig.baseURL, withIntermediateDirectories: true)
             try? data.write(to: url)
         }

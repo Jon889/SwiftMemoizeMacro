@@ -23,9 +23,9 @@ public struct MemoizeMacro: BodyMacro {
 		let locationArgument = node.arguments?.as(LabeledExprListSyntax.self)?.first?.expression.as(FunctionCallExprSyntax.self)
 
 		let memoizerDecl = if let locationArgument {
-			"DiskMemoizer<\(returnTypeClean)>(location: \(locationArgument))"
+			"Memoizer<\(returnTypeClean)>(location: \(locationArgument))"
 		} else {
-			"InMemoryMemoizer<\(returnTypeClean)>()"
+			"Memoizer<\(returnTypeClean)>()"
 		}
 
 		let memoizeStorageName = context.makeUniqueName("Storage")
